@@ -1,6 +1,8 @@
 #!/bin/bash
 # Full extraction for one condition. Only after both smoke tests pass.
 #   sbatch slurm/extract.sh <name> <sequences.jsonl> [extra extract.py args]
+# Model: $MODEL if exported at submission (default Meta-Llama-3-8B), e.g.
+#   sbatch --export=ALL,MODEL=Qwen/Qwen3-8B-Base slurm/extract.sh qwen3-8b_normal ...
 # e.g.
 #   sbatch slurm/extract.sh llama3-8b_normal  wikitext103_train_normal_n50000_len20_seed0.jsonl
 #   sbatch slurm/extract.sh llama3-8b_shuffled wikitext103_train_shuffled_n50000_len20_seed0.jsonl
@@ -27,5 +29,5 @@ if [ -f "$DEST/meta.json" ] && grep -q '"status": "complete"' "$DEST/meta.json";
 fi
 trap 'sync_back $OUT $DEST; exit 2' SIGINT SIGTERM
 
-run python scripts/extract.py --model meta-llama/Meta-Llama-3-8B --sequences "$SEQS/$SEQFILE" --out "$OUT" "$@"
+run python scripts/extract.py --model "${MODEL:-meta-llama/Meta-Llama-3-8B}" --sequences "$SEQS/$SEQFILE" --out "$OUT" "$@"
 sync_back "$OUT" "$DEST"

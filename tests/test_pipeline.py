@@ -52,15 +52,17 @@ def test_spread_known_spectrum():
     assert abs(s["eff_rank"] - 4) < 0.1
 
 
-def test_extraction_sites_and_padding():
+@pytest.mark.parametrize("arch", ["LlamaConfig", "Qwen3Config"])
+def test_extraction_sites_and_padding(arch):
     torch = pytest.importorskip("torch")
-    from transformers import AutoModelForCausalLM, LlamaConfig
+    transformers = pytest.importorskip("transformers")
+    from transformers import AutoModelForCausalLM
 
     from layergeom import extract
 
     torch.manual_seed(0)
-    cfg = LlamaConfig(vocab_size=100, hidden_size=64, intermediate_size=128, num_hidden_layers=3,
-                      num_attention_heads=4, num_key_value_heads=2)
+    cfg = getattr(transformers, arch)(vocab_size=100, hidden_size=64, intermediate_size=128, num_hidden_layers=3,
+                                      num_attention_heads=4, num_key_value_heads=2, head_dim=16)
     model = AutoModelForCausalLM.from_config(cfg).eval()
     rec = extract.LastTokenRecorder(model)
     assert rec.names == ["layer_00", "layer_01", "layer_02", "layer_03", "final_norm"]

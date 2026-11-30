@@ -4,5 +4,6 @@
   "HuggingFaceFW/fineweb/sample-10BT": {
     "revision": "9bb295ddab0e05d785b879661af7260fed5140fc",
     "file": "sample/10BT/000_00000.parquet"
-  }
+  },
+  "Qwen/Qwen3-8B-Base": "49e3418fbbbca6ecbdf9608b4d22e5a407081db4"
 }

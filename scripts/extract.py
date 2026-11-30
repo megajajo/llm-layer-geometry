@@ -22,7 +22,7 @@ from pathlib import Path  # noqa: E402
 
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
-from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, LlamaConfig  # noqa: E402
+from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer  # noqa: E402
 
 from layergeom import data, extract, runinfo  # noqa: E402
 
@@ -40,7 +40,10 @@ p.add_argument("--model", default="meta-llama/Meta-Llama-3-8B")
 p.add_argument("--init", choices=["pretrained", "random"], default="pretrained")
 p.add_argument("--seed", type=int, default=0, help="init seed for --init random")
 p.add_argument("--dtype", choices=["bf16", "fp16", "fp32", "int8"], default="bf16")
-p.add_argument("--tiny", action="store_true", help="tiny random Llama (pipeline test only)")
+p.add_argument("--tiny", action="store_true", help="tiny random model of the same architecture (pipeline test only)")
+p.add_argument("--bos", choices=["model", "none"], default="model",
+               help="token prepended to every sequence: the tokenizer's BOS, or the config's bos_token_id "
+                    "when the tokenizer has none (Qwen3: <|endoftext|>); 'none' prepends nothing")
 p.add_argument("--sequences", type=Path, required=True)
 p.add_argument("--limit", type=int, default=None, help="use only the first N sequences")
 p.add_argument("--batch-size", type=int, default=128)
@@ -65,14 +68,22 @@ tok = AutoTokenizer.from_pretrained(args.model, revision=revision)
 tok.pad_token = tok.pad_token or tok.eos_token
 tok.padding_side = "right"  # last real token is found from the mask; left padding would shift RoPE positions
 
+model_cfg = AutoConfig.from_pretrained(args.model, revision=revision)
+bos_id = None if args.bos == "none" else (tok.bos_token_id if tok.bos_token_id is not None
+                                          else model_cfg.bos_token_id)
+if args.bos == "model" and bos_id is None:
+    raise SystemExit(f"{args.model} defines no BOS token; pass --bos none explicitly")
+meta["bos_token_id"] = bos_id
+meta["bos_token"] = tok.convert_ids_to_tokens(bos_id) if bos_id is not None else None
+
 torch.manual_seed(args.seed)
 if args.tiny:
-    cfg = LlamaConfig(vocab_size=len(tok), hidden_size=256, intermediate_size=512, num_hidden_layers=4,
-                      num_attention_heads=4, num_key_value_heads=2)
-    model = AutoModelForCausalLM.from_config(cfg, torch_dtype=torch.float32)
+    # same architecture as --model, shrunk (Llama-3 or Qwen3 blocks, real tokenizer)
+    model_cfg.update(dict(vocab_size=len(tok), hidden_size=256, intermediate_size=512, num_hidden_layers=4,
+                          num_attention_heads=4, num_key_value_heads=2, head_dim=64))
+    model = AutoModelForCausalLM.from_config(model_cfg, torch_dtype=torch.float32)
 elif args.init == "random":
-    cfg = AutoConfig.from_pretrained(args.model, revision=revision)
-    model = AutoModelForCausalLM.from_config(cfg, torch_dtype=DTYPES[args.dtype])
+    model = AutoModelForCausalLM.from_config(model_cfg, torch_dtype=DTYPES[args.dtype])
 elif args.dtype == "int8":
     from transformers import BitsAndBytesConfig
 
@@ -88,18 +99,25 @@ model.eval()
 stamp(f"model on {args.device}")
 
 rec = extract.LastTokenRecorder(model)
+# Pre-tokenized windows (FineWeb) are used as stored; text (WikiText) is tokenized without
+# special tokens. Either way the BOS chosen above is prepended, then rows are right-padded.
 if seqs[0].ids is not None:
-    # pre-tokenized windows (FineWeb): BOS + ids, right-padded, no re-tokenization
-    rows = [[tok.bos_token_id, *s.ids] for s in seqs]
-    width = max(map(len, rows))
-    ids = torch.full((len(rows), width), tok.pad_token_id, dtype=torch.long)
-    mask = torch.zeros((len(rows), width), dtype=torch.long)
-    for i, r in enumerate(rows):
-        ids[i, : len(r)] = torch.tensor(r)
-        mask[i, : len(r)] = 1
+    body = [s.ids for s in seqs]
 else:
-    enc = tok([s.text for s in seqs], padding=True, return_tensors="pt")
-    ids, mask = enc["input_ids"], enc["attention_mask"]
+    body = tok([s.text for s in seqs], add_special_tokens=False)["input_ids"]
+    if bos_id is not None and bos_id == tok.bos_token_id:
+        # tokenizers that add BOS themselves (Llama-3) must give the same ids as before this option
+        for s, b in zip(seqs[:8], body):
+            if tok(s.text)["input_ids"] != [bos_id, *b]:
+                raise RuntimeError(f"manual BOS differs from the tokenizer's own for {s.text!r}")
+prefix = [bos_id] if bos_id is not None else []
+rows = [prefix + list(b) for b in body]
+width = max(map(len, rows))
+ids = torch.full((len(rows), width), tok.pad_token_id, dtype=torch.long)
+mask = torch.zeros((len(rows), width), dtype=torch.long)
+for i, r in enumerate(rows):
+    ids[i, : len(r)] = torch.tensor(r)
+    mask[i, : len(r)] = 1
 
 # Sanity checks on the first sequences before the full pass. A padding bug gives errors
 # of order 1; bf16 kernels differ between batch shapes at the ~1e-2 level.
@@ -107,7 +125,7 @@ tol = 1e-3 if (args.tiny or args.dtype == "fp32") else 0.1
 meta["checks"] = {
     "padding_max_rel_err": extract.check_padding_invariance(model, rec, ids, mask, rtol=tol),
     "final_norm_rel_err": extract.check_final_norm(model, rec, ids, mask),
-    "bos_first": bool((ids[:, 0] == tok.bos_token_id).all()) if tok.bos_token_id is not None else None,
+    "bos_first": bool((ids[:, 0] == bos_id).all()) if bos_id is not None else None,
 }
 stamp(f"checks: {meta['checks']}")
 

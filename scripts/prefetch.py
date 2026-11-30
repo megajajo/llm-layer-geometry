@@ -37,7 +37,7 @@ if args.fineweb_shard:
     raise SystemExit(0)
 
 model_sha = api.model_info(args.model).sha
-snapshot_download(args.model, revision=model_sha, allow_patterns=["*.json", "*.safetensors", "tokenizer*"])
+snapshot_download(args.model, revision=model_sha, allow_patterns=["*.json", "*.safetensors", "tokenizer*", "merges.txt"])
 print(f"model {args.model} @ {model_sha}")
 
 ds_sha = api.dataset_info(args.dataset).sha

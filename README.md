@@ -41,6 +41,8 @@ Then, in order, from the repository root (submit from there; `mkdir -p logs` fir
 
 7. **E2** (Llama-3-8B, FineWeb-256): `bash slurm/submit_e2.sh` (login node) runs `competitor.sh` on the three existing FineWeb-256 runs and extracts untrained seeds 1–2 at 256 tokens (then competitor, measure, bootstrap).
 
+8. **Qwen3-8B-Base** (same E1 + E2 matrix, 38 sites). Qwen's tokenizer has no BOS; `extract.py --bos model` prepends the config's `bos_token_id` (`<|endoftext|>`), `--bos none` nothing, and records the choice in `meta.json`. On an interactive node: `python scripts/prefetch.py --model Qwen/Qwen3-8B-Base`; N = median Qwen token count of the WikiText-20 windows (same rule as Llama); `python scripts/make_sequences_fineweb.py --model Qwen/Qwen3-8B-Base --short-tokens N --out $THESIS_ROOT/sequences/qwen3-8b-base`. Smoke: `sbatch --export=ALL,MODEL=Qwen/Qwen3-8B-Base slurm/smoke_tiny.sh`, then `sbatch slurm/smoke_qwen.sh` (compares both BOS choices). Then `FW_SHORT=N BOS=model bash slurm/submit_qwen3.sh` (login node).
+
 Results land in `$DATA/thesis/runs/<name>`; pull the small `metrics*.jsonl` and `meta.json` files back to the Mac with rsync.
 
 ## Contents
