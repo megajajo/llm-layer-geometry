@@ -1,10 +1,7 @@
 #!/bin/bash
-# E1 run matrix on Llama-3-8B (agreed 2026-11-09): untrained control (random init, seeds 0-2),
-# FineWeb short vs 256-token windows from the same documents, document-bootstrap peak intervals.
-# Run on a login node from the repository root, after the smoke tests:
-#   FW_SHORT=<N> bash slurm/submit_e1.sh
-# N = short FineWeb window in model tokens (median WikiText-20 n_tokens minus BOS), the value
-# passed to make_sequences_fineweb.py --short-tokens. Each run: extract -> measure array + bootstrap.
+# E1 run matrix on Llama-3-8B: random init seeds 0-2, FineWeb short vs 256 tokens, bootstrap.
+# Each run: extract -> measure array + bootstrap. On a login node, from the repository root:
+#   FW_SHORT=<N> bash slurm/submit_e1.sh     (N = --short-tokens of the FineWeb sequences)
 # extract.sh refuses to overwrite a complete run; its dependants then never start (scancel them).
 set -eo pipefail
 : "${FW_SHORT:?set FW_SHORT to the --short-tokens value used for the FineWeb sequences}"
@@ -47,7 +44,7 @@ submit "${LONG[@]}" -- "llama3-8b_fw256_shuffled" "$FW_S" --batch-size 32
 submit "llama3-8b-rand0_fw-short_normal" "$FWS_N" --init random --seed 0
 submit "${LONG[@]}" -- "llama3-8b-rand0_fw256_normal" "$FW_N" --init random --seed 0 --batch-size 32
 
-# Bootstrap for the two runs extracted on 2026-11-05
+# Bootstrap for the existing WikiText runs
 for name in llama3-8b_normal llama3-8b_shuffled; do
   echo "$name: bootstrap $(sbatch --parsable slurm/bootstrap.sh "$name" | jobid)"
 done

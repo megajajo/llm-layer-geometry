@@ -4,7 +4,7 @@ Cheng et al. (arXiv:2405.15471v4, §3.2) sample 50k distinct 20-token sequences 
 corpus, counting "typographic tokens", with no constraint to end at a sentence
 boundary; shuffled controls shuffle the token order of the whole corpus first.
 
-Our choices where the paper is silent (record them with every run):
+Our choices where the paper is silent:
 - split: `train` of `wikitext-103-raw-v1`;
 - typographic tokens = WikiText's own whitespace-separated tokens (punctuation and
   `@-@` markers are separate tokens), counted before detokenization;
@@ -75,7 +75,6 @@ def detokenize(s: str) -> str:
     s = s.replace("= = = =", "====").replace("= = =", "===").replace("= =", "==")
     s = s.replace(" " + chr(176) + " ", chr(176)).replace(" \n", "\n").replace("\n ", "\n")
     s = s.replace(" N ", " 1 ").replace(" 's", "'s")
-    # trailing punctuation at the end of a window has no following space
     s = re.sub(r" ([.,;:!?])$", r"\1", s)
     return s.strip()
 

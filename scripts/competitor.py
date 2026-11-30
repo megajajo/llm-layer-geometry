@@ -16,16 +16,14 @@ Output directory `<run>/competitor/`:
 """
 
 import argparse
-import json
 import time
 from pathlib import Path
 
 import numpy as np
 
 from layergeom import competitor as cp
-from layergeom import data, runinfo
+from layergeom import data, measures, runinfo
 
-REPO = Path(__file__).resolve().parents[1]
 VARIANTS = ["raw", "centred", "centred_no_outliers", "token_projection"]
 
 p = argparse.ArgumentParser()
@@ -40,9 +38,7 @@ p.add_argument("--seed", type=int, default=0)
 p.add_argument("--out", type=Path, default=Path("competitor"))
 args = p.parse_args()
 
-run_meta = json.loads((args.run / "meta.json").read_text())
-if run_meta.get("status") != "complete":
-    raise SystemExit(f"extraction run is not complete: {args.run}")
+run_meta = runinfo.load_run(args.run)
 sites = [s for s in run_meta["sites"] if s.startswith("layer_") and s != "layer_00"]
 L = len(sites)
 n_banks = args.banks or run_meta["n"] // args.bank_size
@@ -50,7 +46,7 @@ ctx = np.arange(n_banks * args.bank_size)           # sequences are already in r
 bank_of = ctx // args.bank_size
 out = args.out if args.out.is_absolute() else args.run / args.out
 out.mkdir(parents=True, exist_ok=True)
-meta = runinfo.base_meta(args, REPO)
+meta = runinfo.base_meta(args)
 meta.update(extraction_git=run_meta["git"], endpoint=sites[-1], trajectory=[sites[0], sites[-1]],
             n_banks=n_banks, n_contexts=len(ctx), dropped_dims={})
 runinfo.write_json(out / "meta.json", meta)
@@ -75,7 +71,7 @@ for li, site in enumerate(sites):
         if v in ("centred", "centred_no_outliers"):
             X, Y = X - X.mean(0), Y - Y.mean(0)
             if v == "centred_no_outliers":
-                drop = cp.outlier_dims(X_all, Y_all, factor=args.outlier_factor)
+                drop = measures.outlier_dims(X_all, Y_all, factor=args.outlier_factor)
                 meta["dropped_dims"][site] = drop.tolist()
                 X, Y = np.delete(X, drop, axis=1), np.delete(Y, drop, axis=1)
         if v == "token_projection":

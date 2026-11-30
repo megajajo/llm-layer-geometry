@@ -7,12 +7,10 @@ see identical inputs.
 """
 
 import argparse
-import json
 from pathlib import Path
 
-from layergeom import data
+from layergeom import data, runinfo
 
-REPO = Path(__file__).resolve().parents[1]
 KEY = "Salesforce/wikitext/wikitext-103-raw-v1"
 
 p = argparse.ArgumentParser()
@@ -23,7 +21,7 @@ p.add_argument("--split", default="train")
 p.add_argument("--out", type=Path, required=True)
 args = p.parse_args()
 
-revs = json.loads((REPO / "configs" / "revisions.json").read_text())
+revs = runinfo.revisions()
 lines = data.load_wikitext_lines(args.split, revision=revs[KEY])
 vocab, docs = data.articles(lines)
 print(f"{len(docs)} articles, {sum(map(len, docs))} tokens, vocab {len(vocab)}")

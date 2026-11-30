@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Hidden-state extraction (run on ARC GPUs; pin exact versions once the env is built there).
+# Hidden-state extraction (ARC; exact versions in env/arc-freeze.txt).
 extract = [
     "torch>=2.4",
     "transformers>=4.44",

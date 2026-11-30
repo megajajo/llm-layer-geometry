@@ -25,9 +25,13 @@ def unit_rows(X: np.ndarray) -> np.ndarray:
     return X / np.linalg.norm(X, axis=1, keepdims=True)
 
 
-def outlier_dims(X: np.ndarray, factor: float) -> np.ndarray:
-    rms = np.sqrt(np.mean(X.astype(np.float64) ** 2, axis=0))
-    return np.flatnonzero(rms > factor * np.median(rms))
+def outlier_dims(*arrays: np.ndarray, factor: float = 10.0) -> np.ndarray:
+    """Union over arrays of dimensions whose RMS exceeds factor x the median RMS."""
+    drop = set()
+    for A in arrays:
+        rms = np.sqrt(np.mean(np.asarray(A, dtype=np.float64) ** 2, axis=0))
+        drop |= set(np.flatnonzero(rms > factor * np.median(rms)).tolist())
+    return np.array(sorted(drop), dtype=int)
 
 
 def preprocess(X: np.ndarray, variant: str, outlier_factor: float = 10.0) -> tuple[np.ndarray, dict]:
@@ -37,7 +41,7 @@ def preprocess(X: np.ndarray, variant: str, outlier_factor: float = 10.0) -> tup
     if variant == "unit":
         return unit_rows(X), {}
     if variant == "no_outliers":
-        drop = outlier_dims(X, outlier_factor)
+        drop = outlier_dims(X, factor=outlier_factor)
         return np.delete(X, drop, axis=1), {"dropped_dims": drop.tolist()}
     raise ValueError(variant)
 

@@ -16,12 +16,12 @@ pytest
 
 1. `scripts/prefetch.py`: download weights and dataset, pin revisions in `configs/revisions.json`.
 2. `scripts/make_sequences.py`: Cheng-style 20-token WikiText-103 sequences, normal and corpus-shuffled, shared by every model and condition.
-2b. `scripts/make_sequences_fineweb.py`: FineWeb sample-10BT windows stored as Llama token ids, normal and word-shuffled, at two lengths from the same documents (256 tokens, and the last N tokens of the same window).
-3. `scripts/extract.py`: last-token states at every site (`layer_00` embeddings … `layer_32` pre-norm, `final_norm`), saved as one float16 `.npy` per site, plus `meta.json` with provenance and sanity checks (padding invariance, final-norm identity).
-4. `scripts/measure.py`: spread (participation ratio, eigenvalue entropy) and ID (TwoNN, ABIDE, GRIDE across scales) per site × partition × variant (`raw`, `unit`, `no_outliers`) to JSONL.
-4b. `scripts/bootstrap_spread.py`: document bootstrap (default B = 200) of the spread measures at every site, on GPU, for peak-location intervals; `bootstrap_spread.jsonl`.
-4c. `scripts/competitor.py`: E2, endpoint-bank competitor geometry (Mudarisov et al. reimplementation) in disjoint banks of 1,024: competitor fraction, own/other distances and turnover, for raw, centred, centred without outlier dimensions and token-projected states, plus the same-final-token bank control; `<run>/competitor/`.
-5. `scripts/check_run.py`: validates a run directory; exits non-zero on any problem.
+3. `scripts/make_sequences_fineweb.py`: FineWeb sample-10BT windows stored as Llama token ids, normal and word-shuffled, at two lengths from the same documents (256 tokens, and the last N tokens of the same window).
+4. `scripts/extract.py`: last-token states at every site (`layer_00` embeddings … `layer_32` pre-norm, `final_norm`), saved as one float16 `.npy` per site, plus `meta.json` with provenance and sanity checks (padding invariance, final-norm identity).
+5. `scripts/measure.py`: spread (participation ratio, eigenvalue entropy) and ID (TwoNN, ABIDE, GRIDE across scales) per site × partition × variant (`raw`, `unit`, `no_outliers`) to JSONL.
+6. `scripts/bootstrap_spread.py`: document bootstrap (default B = 200) of the spread measures at every site, on GPU, for peak-location intervals; `bootstrap_spread.jsonl`.
+7. `scripts/competitor.py`: E2, endpoint-bank competitor geometry (Mudarisov et al. reimplementation) in disjoint banks of 1,024: competitor fraction, own/other distances and turnover, for raw, centred, centred without outlier dimensions and token-projected states, plus the same-final-token bank control; `<run>/competitor/`.
+8. `scripts/check_run.py`: validates a run directory; exits non-zero on any problem.
 
 Every output carries a `status` field that is set to `complete` only at the very end; anything else is unusable.
 
@@ -31,9 +31,9 @@ Clone the repository anywhere under `$DATA` (e.g. `$DATA/llm-layer-geometry`). E
 
 Then, in order, from the repository root (submit from there; `mkdir -p logs` first):
 
-1. **Setup**, interactively: follow `slurm/setup_env.sh` step by step on an interactive node. Commit the resulting `configs/revisions.json` and `env/arc-freeze.txt`. Setup ends with `slurm/pack_env.sh`, which packs the env into one file that jobs unpack onto node-local disk (imports straight from `$DATA` take minutes). **Re-run `pack_env.sh` after every change to the env**; jobs refuse to start on a stale pack.
-2. **Smoke 1**: `sbatch slurm/smoke_tiny.sh`, ~2 min on `devel`. Tiny random model; tests env, GPU, offline cache, writing and syncing results, the checker.
-3. **Smoke 2**: `sbatch slurm/smoke_llama.sh`, ~15 min. Real Llama-3-8B in bf16 on 1,024 sequences, all measures on one partition.
+1. **Setup**, interactively: follow `slurm/setup_env.sh` step by step on an interactive node. Commit the resulting `configs/revisions.json` and `env/arc-freeze.txt`. Setup ends with `slurm/pack_env.sh`, which packs the env into one file that jobs unpack onto node-local disk. **Re-run `pack_env.sh` after every change to the env**; jobs refuse to start on a stale pack.
+2. **Smoke 1**: `sbatch slurm/smoke_tiny.sh`. Tiny random model; tests env, GPU, offline cache, writing and syncing results, the checker.
+3. **Smoke 2**: `sbatch slurm/smoke_llama.sh`. Real Llama-3-8B in bf16 on 1,024 sequences, all measures on one partition.
 4. Look at both logs and `check_run.py` output (`OK` at the end). Only then:
 5. **Full runs**: `sbatch slurm/extract.sh <name> <sequences file> [args]` per condition, then `sbatch --array=0-33 slurm/measure.sh <name>`.
 
@@ -41,7 +41,7 @@ Then, in order, from the repository root (submit from there; `mkdir -p logs` fir
 
 7. **E2** (Llama-3-8B, FineWeb-256): `bash slurm/submit_e2.sh` (login node) runs `competitor.sh` on the three existing FineWeb-256 runs and extracts untrained seeds 1–2 at 256 tokens (then competitor, measure, bootstrap).
 
-8. **Qwen3-8B-Base** (same E1 + E2 matrix, 38 sites). Qwen's tokenizer has no BOS; `extract.py --bos model` prepends the config's `bos_token_id` (`<|endoftext|>`), `--bos none` nothing, and records the choice in `meta.json`. On an interactive node: `python scripts/prefetch.py --model Qwen/Qwen3-8B-Base`; N = median Qwen token count of the WikiText-20 windows (same rule as Llama); `python scripts/make_sequences_fineweb.py --model Qwen/Qwen3-8B-Base --short-tokens N --out $THESIS_ROOT/sequences/qwen3-8b-base`. Smoke: `sbatch --export=ALL,MODEL=Qwen/Qwen3-8B-Base slurm/smoke_tiny.sh`, then `sbatch slurm/smoke_qwen.sh` (compares both BOS choices). Then `FW_SHORT=N BOS=model bash slurm/submit_qwen3.sh` (login node).
+8. **Qwen3-8B-Base** (same E1 + E2 matrix, 38 sites). Qwen's tokenizer has no BOS; `extract.py --bos model` prepends the config's `bos_token_id` (`<|endoftext|>`), `--bos none` nothing, and records the choice in `meta.json`. On an interactive node: `python scripts/prefetch.py --model Qwen/Qwen3-8B-Base`; the short FineWeb window is fixed at 22 tokens, as for Llama, so both models see 22 and 256 tokens (Qwen's median WikiText-20 length is 23); `python scripts/make_sequences_fineweb.py --model Qwen/Qwen3-8B-Base --short-tokens 22 --out $THESIS_ROOT/sequences/qwen3-8b-base`. Smoke: `sbatch --export=ALL,MODEL=Qwen/Qwen3-8B-Base slurm/smoke_tiny.sh`, then `sbatch slurm/smoke_qwen.sh` (compares both BOS choices). Then `FW_SHORT=22 BOS=model bash slurm/submit_qwen3.sh` (login node).
 
 Results land in `$DATA/thesis/runs/<name>`; pull the small `metrics*.jsonl` and `meta.json` files back to the Mac with rsync.
 

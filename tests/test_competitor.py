@@ -1,6 +1,7 @@
 import numpy as np
 
 from layergeom import competitor as cp
+from layergeom import measures
 
 
 def brute(X, Y, E=None):
@@ -74,4 +75,4 @@ def test_restricted_banks_match_full_bank_and_token_sampling():
 def test_outlier_dims_union():
     A = np.ones((10, 6)); A[:, 2] = 50
     B = np.ones((10, 6)); B[:, 4] = 50
-    assert cp.outlier_dims(A, B).tolist() == [2, 4]
+    assert measures.outlier_dims(A, B).tolist() == [2, 4]

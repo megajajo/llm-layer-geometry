@@ -1,7 +1,6 @@
 #!/bin/bash
-# E2 on Llama-3-8B, FineWeb-256 (agreed 2026-11-10): competitor geometry on the existing runs,
-# plus untrained seeds 1-2 at 256 tokens (extract -> competitor, measure array, bootstrap).
-# Run on a login node from the repository root:  bash slurm/submit_e2.sh
+# E2 on Llama-3-8B, FineWeb-256: competitor geometry on the existing runs, plus random-init
+# seeds 1-2 (extract -> competitor, measure array, bootstrap). On a login node, from the repository root.
 set -eo pipefail
 mkdir -p logs
 jobid() { cut -d';' -f1; }   # --parsable prints "<id>;<cluster>"

@@ -12,27 +12,17 @@ else means the run is unusable.
     python scripts/extract.py --sequences seqs.jsonl --out $SCRATCH/run --limit 512
 """
 
+import argparse
 import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+
+from layergeom import data, extract, runinfo
 
 T0 = time.time()
-
-import argparse  # noqa: E402
-import json  # noqa: E402
-from pathlib import Path  # noqa: E402
-
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
-from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer  # noqa: E402
-
-from layergeom import data, extract, runinfo  # noqa: E402
-
-
-def stamp(msg: str) -> None:
-    """Progress line with seconds since the script started (for sizing jobs)."""
-    print(f"[{time.time() - T0:6.0f}s] {msg}", flush=True)
-
-
-REPO = Path(__file__).resolve().parents[1]
 DTYPES = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}
 
 p = argparse.ArgumentParser()
@@ -47,17 +37,21 @@ p.add_argument("--bos", choices=["model", "none"], default="model",
 p.add_argument("--sequences", type=Path, required=True)
 p.add_argument("--limit", type=int, default=None, help="use only the first N sequences")
 p.add_argument("--batch-size", type=int, default=128)
+p.add_argument("--padding-rtol", type=float, default=None,
+               help="padding-check tolerance (default 1e-3 for fp32/--tiny, 0.1 otherwise)")
 p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
 p.add_argument("--out", type=Path, required=True)
 args = p.parse_args()
 
-stamp("imports done")
-revs = json.loads((REPO / "configs" / "revisions.json").read_text())
-revision = revs.get(args.model)
-meta = runinfo.base_meta(args, REPO)
+
+def stamp(msg: str) -> None:
+    print(f"[{time.time() - T0:6.0f}s] {msg}", flush=True)
+
+
+revision = runinfo.revisions().get(args.model)
+meta = runinfo.base_meta(args)
 meta["model_revision"] = revision
 runinfo.write_json(args.out / "meta.json", meta)
-t0 = time.time()
 
 seq_meta, seqs = data.read_jsonl(args.sequences)
 seqs = seqs[: args.limit] if args.limit else seqs
@@ -99,14 +93,13 @@ model.eval()
 stamp(f"model on {args.device}")
 
 rec = extract.LastTokenRecorder(model)
-# Pre-tokenized windows (FineWeb) are used as stored; text (WikiText) is tokenized without
-# special tokens. Either way the BOS chosen above is prepended, then rows are right-padded.
+# FineWeb windows are stored as ids; text is tokenized without special tokens. BOS is prepended to both.
 if seqs[0].ids is not None:
     body = [s.ids for s in seqs]
 else:
     body = tok([s.text for s in seqs], add_special_tokens=False)["input_ids"]
     if bos_id is not None and bos_id == tok.bos_token_id:
-        # tokenizers that add BOS themselves (Llama-3) must give the same ids as before this option
+        # the manual BOS must reproduce the tokenizer's own
         for s, b in zip(seqs[:8], body):
             if tok(s.text)["input_ids"] != [bos_id, *b]:
                 raise RuntimeError(f"manual BOS differs from the tokenizer's own for {s.text!r}")
@@ -119,11 +112,14 @@ for i, r in enumerate(rows):
     ids[i, : len(r)] = torch.tensor(r)
     mask[i, : len(r)] = 1
 
-# Sanity checks on the first sequences before the full pass. A padding bug gives errors
-# of order 1; bf16 kernels differ between batch shapes at the ~1e-2 level.
-tol = 1e-3 if (args.tiny or args.dtype == "fp32") else 0.1
+# A padding bug gives errors of order 1; bf16 kernels differ between batch shapes at ~1e-2.
+tol = args.padding_rtol or (1e-3 if (args.tiny or args.dtype == "fp32") else 0.1)
+pad_errs = extract.check_padding_invariance(model, rec, ids, mask, rtol=tol)
+meta["padding_rel_err_by_site"] = pad_errs
 meta["checks"] = {
-    "padding_max_rel_err": extract.check_padding_invariance(model, rec, ids, mask, rtol=tol),
+    "padding_max_rel_err": max(pad_errs.values()),
+    "padding_worst_site": max(pad_errs, key=pad_errs.get),
+    "padding_rtol": tol,
     "final_norm_rel_err": extract.check_final_norm(model, rec, ids, mask),
     "bos_first": bool((ids[:, 0] == bos_id).all()) if bos_id is not None else None,
 }
@@ -144,7 +140,7 @@ np.save(args.out / "docs.npy", np.array([s.doc for s in seqs]))
 np.save(args.out / "n_tokens.npy", mask.sum(dim=1).numpy())
 
 fp16_max = max(float(np.abs(np.asarray(m)).max()) for m in outs.values())
-meta.update(n=n, hidden_size=D, sites=rec.names, max_abs_value=fp16_max, seconds=round(time.time() - t0, 1),
+meta.update(n=n, hidden_size=D, sites=rec.names, max_abs_value=fp16_max, seconds=round(time.time() - T0, 1),
             status="complete")
 runinfo.write_json(args.out / "meta.json", meta)
 print(f"done: {n} sequences, {len(rec.names)} sites, {meta['seconds']}s")

@@ -16,7 +16,6 @@ pre-filtered by FineWeb's GPT-2 `token_count`, then by model-token count.
 """
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
@@ -24,9 +23,8 @@ import pyarrow.parquet as pq
 from huggingface_hub import hf_hub_download
 from transformers import AutoTokenizer
 
-from layergeom import data
+from layergeom import data, runinfo
 
-REPO = Path(__file__).resolve().parents[1]
 KEY = "HuggingFaceFW/fineweb/sample-10BT"
 
 p = argparse.ArgumentParser()
@@ -40,7 +38,7 @@ p.add_argument("--parquet", type=Path, default=None, help="local shard (default:
 p.add_argument("--out", type=Path, required=True)
 args = p.parse_args()
 
-revs = json.loads((REPO / "configs" / "revisions.json").read_text())
+revs = runinfo.revisions()
 fw = revs.get(KEY, {})
 path = args.parquet or Path(hf_hub_download("HuggingFaceFW/fineweb", fw["file"], repo_type="dataset",
                                             revision=fw["revision"]))

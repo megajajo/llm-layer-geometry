@@ -71,7 +71,7 @@ def test_extraction_sites_and_padding(arch):
     for i, L in enumerate([12, 9, 5, 12, 7, 3]):
         mask[i, L:] = 0
         ids[i, L:] = 0
-    assert extract.check_padding_invariance(model, rec, ids, mask, k=6, rtol=1e-4) < 1e-4
+    assert max(extract.check_padding_invariance(model, rec, ids, mask, k=6, rtol=1e-4).values()) < 1e-4
     assert extract.check_final_norm(model, rec, ids, mask, rtol=1e-5) < 1e-5
     # our layer_ii must equal HF hidden_states[i] for i < L (the pre-norm entries)
     states = extract.run_batch(model, rec, ids, mask)

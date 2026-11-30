@@ -23,8 +23,6 @@ import torch
 
 from layergeom import measures, runinfo
 
-REPO = Path(__file__).resolve().parents[1]
-
 p = argparse.ArgumentParser()
 p.add_argument("--run", type=Path, required=True)
 p.add_argument("--B", type=int, default=200)
@@ -36,17 +34,14 @@ p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu
 p.add_argument("--out", type=Path, default=Path("bootstrap_spread.jsonl"))
 args = p.parse_args()
 
-run_meta = json.loads((args.run / "meta.json").read_text())
-if run_meta.get("status") != "complete":
-    raise SystemExit(f"extraction run is not complete: {args.run}")
+run_meta = runinfo.load_run(args.run)
 sites = args.sites or run_meta["sites"]
 out = args.out if args.out.is_absolute() else args.run / args.out
-meta = runinfo.base_meta(args, REPO)
+meta = runinfo.base_meta(args)
 meta["extraction_git"] = run_meta["git"]
 runinfo.write_json(out.with_suffix(".meta.json"), meta)
 t0 = time.time()
 
-# Resampling units: documents; doc = -1 sequences are units of their own.
 docs = np.load(args.run / "docs.npy")
 n = len(docs)
 keys = np.where(docs >= 0, docs, -1 - np.arange(n))
@@ -56,7 +51,6 @@ rng = np.random.default_rng(args.seed)
 counts = [np.ones(G, dtype=np.int64)] + [np.bincount(rng.integers(0, G, G), minlength=G) for _ in range(args.B)]
 weights = torch.tensor(np.stack([c[unit] for c in counts]), dtype=torch.float32, device=args.device)  # (B+1, n)
 meta.update(n=n, n_units=G)
-
 
 checks = {}
 check_at = set(sites[:: max(1, len(sites) // args.check_sites)][: args.check_sites])

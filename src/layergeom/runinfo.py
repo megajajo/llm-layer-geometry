@@ -12,7 +12,21 @@ import time
 from importlib import metadata
 from pathlib import Path
 
+REPO = Path(__file__).resolve().parents[2]
 PACKAGES = ["numpy", "scipy", "scikit-learn", "torch", "transformers", "datasets", "dadapy", "bitsandbytes"]
+
+
+def revisions() -> dict:
+    """Pinned model and dataset revisions (written by scripts/prefetch.py)."""
+    return json.loads((REPO / "configs" / "revisions.json").read_text())
+
+
+def load_run(run: Path) -> dict:
+    """meta.json of an extraction run; refuses runs whose status is not complete."""
+    meta = json.loads((run / "meta.json").read_text())
+    if meta.get("status") != "complete":
+        raise SystemExit(f"extraction run is not complete: {run}")
+    return meta
 
 
 def git_state(repo: Path) -> dict:
@@ -60,10 +74,10 @@ def write_json(path: Path, obj: dict) -> None:
     tmp.replace(path)
 
 
-def base_meta(args, repo: Path) -> dict:
+def base_meta(args) -> dict:
     return {
         "args": vars(args),
-        "git": git_state(repo),
+        "git": git_state(REPO),
         "versions": versions(),
         "env": environment(),
         "started": time.strftime("%Y-%m-%dT%H:%M:%S"),

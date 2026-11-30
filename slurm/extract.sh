@@ -1,13 +1,7 @@
 #!/bin/bash
-# Full extraction for one condition. Only after both smoke tests pass.
-#   sbatch slurm/extract.sh <name> <sequences.jsonl> [extra extract.py args]
-# Model: $MODEL if exported at submission (default Meta-Llama-3-8B), e.g.
-#   sbatch --export=ALL,MODEL=Qwen/Qwen3-8B-Base slurm/extract.sh qwen3-8b_normal ...
-# e.g.
-#   sbatch slurm/extract.sh llama3-8b_normal  wikitext103_train_normal_n50000_len20_seed0.jsonl
-#   sbatch slurm/extract.sh llama3-8b_shuffled wikitext103_train_shuffled_n50000_len20_seed0.jsonl
-#   sbatch slurm/extract.sh llama3-8b-rand0_normal wikitext103_train_normal_n50000_len20_seed0.jsonl --init random --seed 0
-#   sbatch slurm/extract.sh llama3-8b-int8_normal  wikitext103_train_normal_n50000_len20_seed0.jsonl --dtype int8 --limit 10000
+# Extraction for one condition; model = $MODEL (default Meta-Llama-3-8B).
+#   sbatch [--export=ALL,MODEL=Qwen/Qwen3-8B-Base] slurm/extract.sh <name> <sequences.jsonl> [extract.py args]
+#   e.g. sbatch slurm/extract.sh llama3-8b-rand0_normal wikitext103_train_normal_n50000_len20_seed0.jsonl --init random --seed 0
 #SBATCH --clusters=htc
 #SBATCH --partition=short
 #SBATCH --time=02:00:00

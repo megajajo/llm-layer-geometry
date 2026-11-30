@@ -4,7 +4,7 @@ __pycache__/
 .venv/
 *.egg-info/
 .pytest_cache/
-
+*.ipynb
 # Data and outputs: hidden states live on ARC $DATA, never in git
 data/
 states/

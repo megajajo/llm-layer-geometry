@@ -1,7 +1,5 @@
 #!/bin/bash
-# Stage 2 smoke test (~15 min): real Llama-3-8B in bf16 on 1,024 normal sequences, all sites,
-# spread + ID measures on one partition. Tests: weights load from cache, bf16 GPU, the padding
-# and final-norm checks on the real model, fp16 range of real activations, end-to-end timing.
+# Stage 2 smoke test: Llama-3-8B in bf16 on 1,024 WikiText sequences, all sites, measures on one partition.
 #SBATCH --clusters=htc
 #SBATCH --partition=short
 #SBATCH --time=00:45:00

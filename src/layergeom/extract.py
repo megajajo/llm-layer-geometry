@@ -74,20 +74,21 @@ def open_outputs(out_dir: Path, names: list[str], n: int, d: int) -> dict[str, n
 def check_padding_invariance(model, rec, input_ids, attention_mask, k: int = 4, rtol: float = 2e-2):
     """Batched (right-padded) states must match running sequences one at a time.
 
-    Returns the worst relative error across sites; raises if above rtol.
+    Returns {site: worst relative error over the k sequences}; raises if any site exceeds rtol.
     """
     batched = run_batch(model, rec, input_ids[:k], attention_mask[:k])
-    worst = 0.0
+    errs = dict.fromkeys(rec.names, 0.0)
     for i in range(k):
         L = int(attention_mask[i].sum())
         single = run_batch(model, rec, input_ids[i : i + 1, :L], attention_mask[i : i + 1, :L])
         for name in rec.names:
             a, b = batched[name][i], single[name][0]
-            err = float((a - b).norm() / (b.norm() + 1e-12))
-            worst = max(worst, err)
-    if worst > rtol:
-        raise RuntimeError(f"padding changes last-token states: max rel. error {worst:.3g} > {rtol}")
-    return worst
+            errs[name] = max(errs[name], float((a - b).norm() / (b.norm() + 1e-12)))
+    site = max(errs, key=errs.get)
+    if errs[site] > rtol:
+        raise RuntimeError(f"padding changes last-token states: max rel. error {errs[site]:.3g} > {rtol} at {site}; "
+                           f"by site: { {s: round(e, 4) for s, e in errs.items()} }")
+    return errs
 
 
 @torch.no_grad()
