@@ -1,11 +1,11 @@
 #!/bin/bash
 # E1 + E2 run matrix on Qwen3-8B-Base, mirroring submit_e1.sh and submit_e2.sh; FineWeb runs also get competitor.
 # On a login node, from the repository root:
-#   FW_SHORT=<N> [BOS=model|none] bash slurm/submit_qwen3.sh     (N = --short-tokens of the Qwen FineWeb sequences)
+#   FW_SHORT=<N> [BOS=none|model] bash slurm/submit_qwen3.sh     (N = --short-tokens of the Qwen FineWeb sequences)
 # extract.sh refuses to overwrite a complete run; its dependants then never start (scancel them).
 set -eo pipefail
 : "${FW_SHORT:?set FW_SHORT to the --short-tokens value used for the Qwen FineWeb sequences}"
-BOS=${BOS:-model}
+BOS=${BOS:-none}
 MODEL=Qwen/Qwen3-8B-Base
 P=qwen3-8b
 ARRAY=0-37                       # 38 sites: layer_00..layer_36, final_norm
