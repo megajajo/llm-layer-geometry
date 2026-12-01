@@ -10,6 +10,6 @@ module load Anaconda3/2025.06-1
 source activate "$ENV"
 pip install conda-pack
 # layergeom is installed editable, so it is left out; jobs import it from the repo (PYTHONPATH)
-conda-pack -p "$ENV" --format tar -o "$ENV.partial.tar" --ignore-editable-packages --force
+conda-pack -p "$ENV" --format tar -o "$ENV.partial.tar" --ignore-editable-packages --ignore-missing-files --force
 mv "$ENV.partial.tar" "$ENV.tar"     # only a finished pack ever has the name jobs look for
 ls -lh "$ENV.tar"

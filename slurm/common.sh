@@ -23,25 +23,35 @@ done
 module purge
 module load Anaconda3/2025.06-1
 # Run from a copy of the env on node-local disk: imports from $DATA are very slow.
+# $TMPDIR may be a /tmp shared by every job on the node: one directory per job, removed on exit.
+LOCAL_ENV=
 if [ -f "$PACK" ] && [ -n "$TMPDIR" ]; then
   if [ -n "$(find "$ENV"/lib/python3*/site-packages -mindepth 1 -maxdepth 1 -not -name __pycache__ -newer "$PACK" -print -quit)" ]; then
     echo "env changed since it was packed: run slurm/pack_env.sh first"; exit 1
   fi
-  t=$SECONDS
-  mkdir -p "$TMPDIR/env"
-  tar -xf "$PACK" -C "$TMPDIR/env"
-  source "$TMPDIR/env/bin/activate"
+  need_kb=$(( $(stat -c %s "$PACK") / 1024 * 12 / 10 ))
+  free_kb=$(df -Pk "$TMPDIR" | awk 'NR == 2 {print $4}')
+  if [ "$free_kb" -gt "$need_kb" ]; then
+    LOCAL_ENV=$(mktemp -d "$TMPDIR/thesis_env.XXXXXX")
+    trap 'rm -rf "$LOCAL_ENV"' EXIT
+  else
+    echo "only $((free_kb / 1048576)) GB free in $TMPDIR, pack needs $((need_kb / 1048576)) GB"
+  fi
+fi
+if [ -n "$LOCAL_ENV" ] && t=$SECONDS && tar -xf "$PACK" -C "$LOCAL_ENV"; then
+  source "$LOCAL_ENV/bin/activate"
   conda-unpack
-  echo "env unpacked to $TMPDIR/env in $((SECONDS - t))s"
+  echo "env unpacked to $LOCAL_ENV in $((SECONDS - t))s"
 else
-  echo "no env pack (or no \$TMPDIR): using $ENV directly, imports will be slow"
+  [ -n "$LOCAL_ENV" ] && rm -rf "$LOCAL_ENV" && LOCAL_ENV=
+  echo "no local env copy: using $ENV directly, imports will be slow"
   source activate "$ENV"
 fi
 export PYTHONPATH=$PWD/src   # layergeom is not in the pack
 
 # Fail fast unless `python` is the env's own interpreter (not the module's base Python).
 PY_PREFIX=$(realpath "$(python -c 'import sys; print(sys.prefix)')")
-if [ "$PY_PREFIX" != "$(realpath "$ENV")" ] && [ "$PY_PREFIX" != "$(realpath "${TMPDIR:-/nonexistent}/env" 2>/dev/null)" ]; then
+if [ "$PY_PREFIX" != "$(realpath "$ENV")" ] && [ "$PY_PREFIX" != "$(realpath "${LOCAL_ENV:-/nonexistent}" 2>/dev/null)" ]; then
   echo "wrong python: $(command -v python) (prefix $PY_PREFIX), expected the env at $ENV"; exit 1
 fi
 echo "python: $PY_PREFIX"
