@@ -8,6 +8,7 @@ state files, as in notebook 06.
 """
 
 import argparse
+import json
 import time
 from pathlib import Path
 
@@ -26,16 +27,30 @@ with np.load(args.run / "competitor" / "same_token.npz") as sample:
     context = sample["context"]
 
 out = args.run / "states" / f"same_token_layers_{blocks[0][-2:]}_{blocks[-1][-2:]}.npz"
+sidecar = out.with_suffix(".meta.json")
+if out.exists() and sidecar.exists() and json.loads(sidecar.read_text()).get("status") == "complete":
+    raise SystemExit(f"already complete: {out}")
 meta = runinfo.base_meta(args)
 meta.update(extraction_git=run_meta["git"], competitor_git=competitor_meta["git"],
             blocks=blocks, n_contexts=len(context))
 runinfo.write_json(out.with_suffix(".meta.json"), meta)
 t0 = time.time()
 
+order = np.argsort(context)
+inverse = np.argsort(order)
 arrays = {"context": context}
 for site in blocks:
-    states = np.load(args.run / "states" / f"{site}.npy", mmap_mode="r")
-    arrays[site] = np.asarray(states[context], dtype=np.float16)
+    with open(args.run / "states" / f"{site}.npy", "rb") as f:
+        read_header = {(1, 0): np.lib.format.read_array_header_1_0,
+                       (2, 0): np.lib.format.read_array_header_2_0}[np.lib.format.read_magic(f)]
+        shape, fortran, dtype = read_header(f)
+        assert not fortran and len(shape) == 2
+        offset, row = f.tell(), shape[1] * dtype.itemsize
+        rows = []
+        for i in context[order]:
+            f.seek(offset + int(i) * row)
+            rows.append(np.frombuffer(f.read(row), dtype=dtype))
+    arrays[site] = np.stack(rows)[inverse].astype(np.float16)
     print(site, arrays[site].shape, flush=True)
 tmp = out.with_name(out.stem + ".partial.npz")
 np.savez(tmp, **arrays)
