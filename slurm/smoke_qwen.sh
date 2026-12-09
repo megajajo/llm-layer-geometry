@@ -32,17 +32,7 @@ done
 run python scripts/extract.py --model $MODEL --dtype bf16 --padding-rtol 0.5 --sequences "$FW" --limit 1024 --batch-size 32 \
   --out "$OUT/fw256"
 sync_back "$OUT" "$DEST"
-python - "$DEST" <<'EOF'
-import json, sys
-import numpy as np
-d = sys.argv[1]
-for s in json.load(open(f"{d}/wt_fp32/meta.json"))["sites"]:
-    a = np.load(f"{d}/wt_fp32/states/{s}.npy").astype(np.float32)
-    b = np.load(f"{d}/wt_bos-model/states/{s}.npy")[: len(a)].astype(np.float32)
-    na, nb = np.linalg.norm(a, axis=1), np.linalg.norm(b, axis=1)
-    rel, cos = np.linalg.norm(a - b, axis=1) / na, 1 - (a * b).sum(1) / (na * nb)
-    print(f"{s}: bf16 vs fp32 rel. error median {np.median(rel):.4f} max {rel.max():.4f}, mean cos distance {cos.mean():.1e}")
-EOF
+python scripts/compare_dtype.py "$DEST/wt_fp32" "$DEST/wt_bos-model"
 for r in wt_fp32 wt_bos-model wt_bos-none fw256; do
   echo "== check $r"; python scripts/check_run.py "$DEST/$r"
 done

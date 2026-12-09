@@ -132,6 +132,8 @@ for b in range(0, n, args.batch_size):
     for name, arr in states.items():
         if not torch.isfinite(arr).all():
             raise RuntimeError(f"non-finite values at {name}, batch {b}")
+        if arr.abs().max() > torch.finfo(torch.float16).max:
+            raise RuntimeError(f"values at {name}, batch {b} overflow float16 storage")
         outs[name][b : b + len(arr)] = arr.numpy().astype(np.float16)
     stamp(f"{min(b + args.batch_size, n)}/{n}")
 for m in outs.values():

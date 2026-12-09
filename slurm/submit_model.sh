@@ -1,19 +1,18 @@
 #!/bin/bash
-# E1 + E2 run matrix on Qwen3-8B-Base, mirroring submit_e1.sh and submit_e2.sh; FineWeb runs also get competitor.
+# E1 + E2 run matrix for one model, mirroring submit_e1.sh and submit_e2.sh; FineWeb runs also get competitor.
 # On a login node, from the repository root:
-#   FW_SHORT=<N> [BOS=none|model] bash slurm/submit_qwen3.sh     (N = --short-tokens of the Qwen FineWeb sequences)
+#   MODEL=<hf id> P=<run prefix> SITES=<L + 2> FW_DIR=<sequences subdir> FW_SHORT=<N> BOS=<model|none> bash slurm/submit_model.sh
+# (N = --short-tokens of the model's FineWeb sequences; commands per model in README.md)
 # extract.sh refuses to overwrite a complete run; its dependants then never start (scancel them).
 set -eo pipefail
-: "${FW_SHORT:?set FW_SHORT to the --short-tokens value used for the Qwen FineWeb sequences}"
-BOS=${BOS:-none}
-MODEL=Qwen/Qwen3-8B-Base
-P=qwen3-8b
-ARRAY=0-37                       # 38 sites: layer_00..layer_36, final_norm
+: "${FW_SHORT:?set FW_SHORT to the --short-tokens value used for the FineWeb sequences}"
+: "${MODEL:?}" "${P:?}" "${SITES:?}" "${FW_DIR:?}" "${BOS:?}"
+ARRAY=0-$((SITES - 1))           # one task per site: layer_00..layer_L, final_norm
 mkdir -p logs
 
 WT_N=wikitext103_train_normal_n50000_len20_seed0.jsonl
 WT_S=wikitext103_train_shuffled_n50000_len20_seed0.jsonl
-FW=qwen3-8b-base
+FW=$FW_DIR
 FW_N=$FW/fineweb10bt_normal_n50000_len256_seed0.jsonl
 FW_S=$FW/fineweb10bt_shuffled_n50000_len256_seed0.jsonl
 FWS_N=$FW/fineweb10bt_normal_n50000_len${FW_SHORT}_seed0.jsonl

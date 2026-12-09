@@ -1,5 +1,5 @@
 #!/bin/bash
-# Measures for one extracted run, CPU only, one array task per site (Llama-3-8B: 0-33, Qwen3-8B: 0-37).
+# Measures for one extracted run, CPU only, one array task per site (Llama-3-8B: 0-33, Qwen3-8B: 0-37, Gemma-7B: 0-29).
 #   sbatch --array=0-33 slurm/measure.sh <run name> [measure.py args]
 #SBATCH --clusters=htc
 #SBATCH --partition=short

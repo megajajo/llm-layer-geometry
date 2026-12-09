@@ -52,7 +52,7 @@ def test_spread_known_spectrum():
     assert abs(s["eff_rank"] - 4) < 0.1
 
 
-@pytest.mark.parametrize("arch", ["LlamaConfig", "Qwen3Config"])
+@pytest.mark.parametrize("arch", ["LlamaConfig", "Qwen3Config", "GemmaConfig"])
 def test_extraction_sites_and_padding(arch):
     torch = pytest.importorskip("torch")
     transformers = pytest.importorskip("transformers")
